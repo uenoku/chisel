@@ -17,6 +17,11 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
   private class Foo extends Class
   private class Bar extends Class
 
+  private object TaggedDomain extends Domain {
+    override def fields = Seq("tags" -> Field.Registry(Field.String))
+    def apply(tags: Property[_]): chisel3.domain.Type = super.apply(tags)
+  }
+
   private def assertError(expectedMessage: String)(module: => RawModule): Unit = {
     val exception = intercept[ChiselException] {
       ChiselStage.emitCHIRRTL(module, Array("--throw-on-first-error"))
@@ -30,11 +35,10 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
         val items = IO(Input(Property[Registry[Int]]()))
         val result = IO(Output(Property[Registry[Int]]()))
         val registries = IO(Output(Property[Seq[Registry[Int]]]()))
-        val value = IO(Input(Property[Int]()))
 
         val local = Registry[Int]()
         items.insert(Property(1))
-        local.insert(value)
+        local.insert(Property(2))
         result := local
         registries := Property(Seq(local))
       })
@@ -42,11 +46,10 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
         """|CHECK:      input items : Registry<Integer>
            |CHECK-NEXT: output result : Registry<Integer>
            |CHECK-NEXT: output registries : List<Registry<Integer>>
-           |CHECK-NEXT: input value : Integer
            |CHECK:      wire local : Registry<Integer>
            |CHECK-NEXT: propassign local, Registry<Integer>()
            |CHECK-NEXT: registry_insert items, Integer(1)
-           |CHECK-NEXT: registry_insert local, value
+           |CHECK-NEXT: registry_insert local, Integer(2)
            |CHECK-NEXT: propassign result, local
            |CHECK-NEXT: propassign registries, List<Registry<Integer>>(local)
            |""".stripMargin
@@ -61,7 +64,6 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
           val items = IO(Input(Property[Registry[Int]]()))
           val value = IO(Input(Property[Int]()))
           items.insert(value)
-          items.insert(Property(2))
         })
       })
       .fileCheck() {
@@ -69,7 +71,6 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
            |CHECK-NEXT:   input items : Registry<Integer>
            |CHECK-NEXT:   input value : Integer
            |CHECK:        registry_insert items, value
-           |CHECK-NEXT:   registry_insert items, Integer(2)
            |""".stripMargin
       }
   }
@@ -98,18 +99,13 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
   }
 
   it should "work as a domain field" in {
-    object TaggedDomain extends Domain {
-      override def fields = Seq("tags" -> Field.Registry(Field.String))
-      def apply(): chisel3.domain.Type = super.apply(Registry[String]())
-    }
-
     ChiselStage
       .emitCHIRRTL(new RawModule {
         val in = IO(Input(TaggedDomain.Type()))
         val out = IO(Output(TaggedDomain.Type()))
 
         in.field.tags.asInstanceOf[Property[Registry[String]]].insert(Property("tag"))
-        domain.define(out, TaggedDomain())
+        domain.define(out, TaggedDomain(Registry[String]()))
       })
       .fileCheck() {
         """|CHECK:      domain TaggedDomain :
@@ -123,12 +119,8 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
   }
 
   it should "reject invalid uses" in {
-    object BadDomain extends Domain {
-      override def fields = Seq("tags" -> Field.Registry(Field.String))
-      def apply(registry: Property[_]): chisel3.domain.Type = super.apply(registry)
-    }
     assertError("field 'tags' expects Property[Registry[String]] but got Property[Registry<Integer>]") {
-      new RawModule { BadDomain(Registry[Int]()) }
+      new RawModule { TaggedDomain(Registry[Int]()) }
     }
 
     assertError("registry element type Inst<Bar> does not match registry element type Inst<Foo>") {
