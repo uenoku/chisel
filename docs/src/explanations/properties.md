@@ -141,11 +141,8 @@ class RegistryExample extends RawModule {
 }
 ```
 
-Registries may only be allocated at the top level of a `RawModule` (not in a
-`Class`, `when`, or `layer`), but may be inserted into at the top level of a
-`RawModule` or `Class`.  Registries may also be used as domain fields with
-`Field.Registry`, allowing hardware associated with a domain to contribute
-information to it.
+Registries may also be used as domain fields with `Field.Registry`, allowing
+hardware associated with a domain to contribute information to it.
 
 ### Property Expressions
 
