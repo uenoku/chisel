@@ -2,7 +2,7 @@
 
 package chisel3.internal
 
-import _root_.firrtl.ir.ClassPropertyType
+import _root_.firrtl.ir.{ClassPropertyType, RegistryPropertyType}
 import chisel3._
 import chisel3.experimental.{Analog, BaseModule, SourceInfo}
 import chisel3.internal.binding._
@@ -629,6 +629,20 @@ private[chisel3] object checkConnect {
           )
         )
       case (_, _) => ()
+    }
+
+    // Registries are shared by reference, so there is no implicit conversion between registries with different
+    // element types, e.g., from Registry<Inst<Foo>> to Registry<AnyRef>.
+    (sink.getPropertyType, source.getPropertyType) match {
+      case (sinkType, sourceType)
+          if (sinkType.isInstanceOf[RegistryPropertyType] || sourceType.isInstanceOf[RegistryPropertyType]) &&
+            sinkType != sourceType =>
+        throwException(
+          sourceInfo.makeMessage(info =>
+            s"Sink Property[${sinkType.serialize}] cannot be assigned from source Property[${sourceType.serialize}] $info"
+          )
+        )
+      case _ => ()
     }
   }
 }

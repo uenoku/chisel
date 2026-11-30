@@ -275,6 +275,16 @@ class SerializerSpec extends AnyFlatSpec with Matchers {
     Serializer.serialize(assertion) should be("propassert condition, message")
   }
 
+  it should "serialize registries" in {
+    Serializer.serialize(RegistryPropertyType(SequencePropertyType(IntegerPropertyType))) should be(
+      "Registry<List<Integer>>"
+    )
+    Serializer.serialize(RegistryCreate(PathPropertyType)) should be("Registry<Path>()")
+    Serializer.serialize(RegistryInsert(NoInfo, Reference("registry"), IntegerPropertyLiteral(1))) should be(
+      "registry_insert registry, Integer(1)"
+    )
+  }
+
   it should "support emitting domain defines" in {
     val define = DomainDefine(NoInfo, Reference("foo"), Reference("bar"))
     Serializer.serialize(define) should be("domain_define foo = bar")

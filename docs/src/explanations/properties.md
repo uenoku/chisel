@@ -43,6 +43,7 @@ The following are legal `Property` types:
 * `Property[String]`
 * `Property[Boolean]`
 * `Property[Seq[A]]` (where `A` is itself a `Property`)
+* `Property[Registry[A]]` (where `A` is itself a `Property`)
 
 ## Using Properties
 
@@ -114,6 +115,40 @@ class SequenceExample extends RawModule {
   outPort2 := Property(Seq(inPort, Property(789)))
 }
 ```
+
+### Property Registries
+
+A `Property[Registry[A]]` is an unordered, append-only collection of `A` values
+that is shared by reference.  Unlike a `Property[Seq[A]]`, which is an immutable
+value, a registry can be populated from anywhere the registry is visible: every
+insertion is observed by every port, wire, or domain field that refers to the
+same registry.  Registries keep duplicates, and the order of the elements is
+unspecified.  The contents of a registry cannot be read in Chisel.
+
+A fresh, empty registry is allocated with `Registry[A]()`, and values are added
+with `insert`:
+
+```scala mdoc:silent
+import chisel3.properties.Registry
+
+class RegistryExample extends RawModule {
+  val inPort = IO(Input(Property[Registry[Int]]()))
+  val outPort = IO(Output(Property[Registry[Int]]()))
+  // Insert into a registry provided by the parent.
+  inPort.insert(Property(1))
+  // Allocate a new registry, insert into it, and expose it to the parent.
+  val local = Registry[Int]()
+  local.insert(Property(2))
+  outPort := local
+}
+```
+
+Registries may only be allocated at the top level of a `RawModule`, i.e., not in
+a `Class` or inside a `when` or `layer` block.  Insertion is supported at the top
+level of both `RawModule`s and `Class`es.  Registries may also be used as domain
+fields with `Field.Registry`, which allows the hardware associated with a domain
+to contribute to it, e.g., by inserting the `Path` of every clock gate in a clock
+domain.
 
 ### Property Expressions
 

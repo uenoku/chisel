@@ -80,6 +80,24 @@ private[chisel3] class SeqPropertyType[A, F[A] <: Seq[A], PT <: PropertyType[A]]
     value.map(v => tpe.convertUnderlying(v, info))
 }
 
+/** PropertyType for registries of elements of type `A`.
+  *
+  * Registries have no literal representation, so there is no underlying value.
+  * Registry values are created with [[Registry.apply]].
+  */
+private[chisel3] class RegistryPropertyType[A, PT <: PropertyType[A]](val tpe: PT)
+    extends RecursivePropertyType[Registry[A]] {
+  type Type = Registry[tpe.Type]
+  override def getPropertyType(): fir.PropertyType =
+    fir.RegistryPropertyType(tpe.getPropertyType())
+
+  type Underlying = Nothing
+  override def convert(value: Underlying, ctx: ir.Component, info: SourceInfo): fir.Expression =
+    throwException("Internal Error! Registries have no literal representation")
+  override def convertUnderlying(value: Registry[A], info: SourceInfo): Underlying =
+    throwException("Registries have no literal representation, use Registry[T]() to create one")
+}
+
 /** This contains recursive versions of Seq PropertyTypes. These instances need be lower priority to prevent ambiguous implicit errors with the non-recursive versions.
   */
 private[chisel3] trait LowPriorityPropertyTypeInstances {
@@ -198,6 +216,11 @@ private[chisel3] object PropertyType extends LowPriorityPropertyTypeInstances {
     type Underlying = ir.Arg
     override def convertUnderlying(value: Property[T], info: SourceInfo) = value.ref(info)
   }
+
+  implicit def registryPropertyTypeInstance[A](
+    implicit tpe: RecursivePropertyType[A]
+  ): RegistryPropertyType[A, tpe.type] =
+    new RegistryPropertyType[A, tpe.type](tpe)
 
   implicit def recursiveSequencePropertyTypeInstance[A, F[A] <: Seq[A]](
     implicit tpe: PropertyType[A]
@@ -398,6 +421,24 @@ sealed trait Property[T] extends Element { self =>
     sourceInfo:   SourceInfo
   ): Unit = {
     PropertyBooleanOps.assert(this.asInstanceOf[Property[Boolean]], Property[String](message))
+  }
+
+  /** Insert an element into this registry (only available for `Property[Registry[U]]`).
+    *
+    * Registries are append-only and shared by reference, so every insertion is
+    * visible to all holders of this registry.  Duplicate insertions are
+    * retained, and the order of elements is unspecified.
+    *
+    * An object reference may be inserted into a registry of `AnyClassType`
+    * elements.
+    *
+    * @param element the property value to insert
+    */
+  final def insert[U](element: Property[U])(
+    implicit ev: T =:= Registry[U],
+    sourceInfo:  SourceInfo
+  ): Unit = {
+    PropertyRegistryOps.insert(this.asInstanceOf[Property[Registry[U]]], element)
   }
 
   /** Check whether a sequence property contains a property value.
@@ -919,6 +960,120 @@ object PropertyBooleanOps {
       case cls: Class =>
         cls.addCommand(firrtl.ir.PropertyAssert(sourceInfo, cond.ref, message.ref))
     }
+}
+
+/** Marker type for a registry of property values of type `T`.
+  *
+  * A registry is an unordered, append-only collection of property values that
+  * is shared by reference: every insertion into a registry is visible through
+  * every port, wire, or domain field that refers to it.  Registries keep
+  * duplicate values, and their order is unspecified.  The contents of a
+  * registry cannot be read by Chisel; they are only observable after
+  * evaluation of the property graph.
+  *
+  * This type has no values and is only used as the type parameter of a
+  * [[Property]]. For example:
+  * {{{
+  * val registry = IO(Output(Property[Registry[Int]]()))
+  * val local = Registry[Int]()
+  * local.insert(Property(1))
+  * registry := local
+  * }}}
+  */
+sealed abstract class Registry[T] private ()
+
+object Registry {
+
+  /** Allocate a fresh, empty registry of elements of type `T`.
+    *
+    * Each call creates a distinct registry.  The returned property may be used
+    * multiple times and every use refers to the same registry.  Registries may
+    * currently only be allocated at the top level of a [[RawModule]].
+    *
+    * @return a property referring to the new registry
+    */
+  def apply[T]()(implicit tpe: PropertyType[Registry[T]], sourceInfo: SourceInfo): Property[tpe.Type] = {
+    val elementType = tpe.getPropertyType() match {
+      case fir.RegistryPropertyType(elementType) => elementType
+      case other =>
+        throwException(s"Internal Error! Expected a registry type, but got ${other.serialize}")
+    }
+    val mod = PropertyRegistryOps.requireModuleBody("Registry allocation")
+    val wire = Property.makeWithValueOpt(tpe)
+    wire.autoSeed("_registry")
+    wire.bind(WireBinding(mod, Builder.currentBlock))
+    mod.addCommand(ir.DefWire(sourceInfo, wire))
+    mod.addCommand(ir.PropAssign(sourceInfo, wire.lref, ir.RegistryCreate(sourceInfo, elementType)))
+    wire
+  }
+}
+
+/** Registry property operations.
+  */
+private[chisel3] object PropertyRegistryOps {
+
+  /** Return the enclosing [[RawModule]] if the current block is its body.
+    *
+    * Registry operations are only legal at the top level of a module, i.e., not
+    * inside `when` or `layer` blocks.  Wires are not supported in classes, so
+    * allocation is only supported in modules.
+    */
+  def requireModuleBody(what: String)(implicit sourceInfo: SourceInfo): RawModule = {
+    Builder.referenceUserContainer match {
+      case mod: RawModule =>
+        if (Builder.currentBlock != mod.getBody)
+          Builder.error(s"$what must be at the top level of a module, not inside a 'when' or 'layer' block")
+        mod
+      case _: Class =>
+        Builder.exception(s"$what is currently only supported in RawModules (not yet supported in Classes)")
+      case _ =>
+        Builder.exception(s"$what is currently only supported in RawModules")
+    }
+  }
+
+  def insert[U](registry: Property[Registry[U]], element: Property[U])(implicit sourceInfo: SourceInfo): Unit = {
+    requireIsHardware(registry, "registry")
+    requireIsHardware(element, "registry element")
+    registry.requireVisible()
+    element.requireVisible()
+
+    val elementType = registry.getPropertyType match {
+      case fir.RegistryPropertyType(elementType) => elementType
+      case other =>
+        Builder.exception(s"registry insert requires a Registry, but got ${other.serialize}")
+    }
+
+    Builder.referenceUserContainer match {
+      case mod: RawModule =>
+        if (Builder.currentBlock != mod.getBody)
+          Builder.error("Registry insertion must be at the top level of a module, not inside a 'when' or 'layer' block")
+        val elementRef = (elementType, element.getPropertyType) match {
+          case (expected, actual) if expected == actual => element.ref
+          // Object references must be explicitly cast to AnyRef.  Do this by
+          // assigning the reference to an intermediate AnyRef wire.
+          case (fir.AnyRefPropertyType, _: fir.ClassPropertyType) =>
+            val wire = Property.makeWithValueOpt(AnyClassType.propertyType)
+            wire.autoSeed("_registryElement")
+            wire.bind(WireBinding(mod, Builder.currentBlock))
+            mod.addCommand(ir.DefWire(sourceInfo, wire))
+            mod.addCommand(ir.PropAssign(sourceInfo, wire.lref, element.ref))
+            wire.ref
+          case (expected, actual) =>
+            Builder.exception(
+              s"registry element type ${actual.serialize} does not match registry element type ${expected.serialize}"
+            )
+        }
+        mod.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, elementRef))
+      case cls: Class =>
+        if (elementType != element.getPropertyType)
+          Builder.exception(
+            s"registry element type ${element.getPropertyType.serialize} does not match registry element type ${elementType.serialize}"
+          )
+        cls.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, element.ref))
+      case _ =>
+        Builder.exception("Registry insertion is only supported in RawModules and Classes")
+    }
+  }
 }
 
 /** Binary boolean property operations: AND, OR, XOR.

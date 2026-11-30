@@ -285,6 +285,10 @@ case class PathPropertyLiteral(value: String) extends Expression with UseSeriali
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class SequencePropertyValue(tpe: Type, values: Seq[Expression]) extends Expression with UseSerializer
 
+/** Allocate a fresh, empty registry whose elements are of type `tpe`. */
+@deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
+case class RegistryCreate(tpe: PropertyType) extends Expression with UseSerializer
+
 /** Property primitive operations.
   */
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
@@ -435,6 +439,11 @@ case class PropertyAssert(info: Info, condition: Expression, message: String)
     with UseSerializer
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class PropertyAssertExpression(info: Info, condition: Expression, message: Expression)
+    extends Statement
+    with HasInfo
+    with UseSerializer
+@deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
+case class RegistryInsert(info: Info, registry: Expression, element: Expression)
     extends Statement
     with HasInfo
     with UseSerializer
@@ -731,6 +740,10 @@ case object PathPropertyType extends PropertyType
 
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class SequencePropertyType(tpe: PropertyType) extends PropertyType
+
+/** An unordered, append-only collection of property values shared by reference. */
+@deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
+case class RegistryPropertyType(tpe: PropertyType) extends PropertyType
 
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class ClassPropertyType(name: String) extends PropertyType

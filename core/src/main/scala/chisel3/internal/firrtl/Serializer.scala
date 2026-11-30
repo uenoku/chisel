@@ -157,6 +157,8 @@ private[chisel3] object Serializer {
       b ++= "read("; serialize(probe, ctx, info); b += ')'
     case PropExpr(_, tpe, op, args) =>
       b ++= op.toString; b += '('; serializeArgs(args, ctx, info); b += ')'
+    case RegistryCreate(_, elementType) =>
+      b ++= "Registry<"; b ++= fir.Serializer.serialize(elementType); b ++= ">()"
     case DomainSubfield(_, domain, fieldName, _) =>
       serialize(domain, ctx, info); b += '.'; b ++= fieldName
     case e: PrimExpr[_] =>
@@ -275,6 +277,9 @@ private[chisel3] object Serializer {
       b ++= "propassign "; serialize(loc, ctx, info); b ++= ", "; serialize(exp, ctx, info); serialize(info)
     case PropertyAssert(info, cond, msg) =>
       b ++= "propassert "; serialize(cond, ctx, info); b ++= ", "; serialize(msg, ctx, info); serialize(info)
+    case RegistryInsert(info, registry, element) =>
+      b ++= "registry_insert "; serialize(registry, ctx, info); b ++= ", "; serialize(element, ctx, info)
+      serialize(info)
     case Attach(info, locs) =>
       b ++= "attach ("
       serializeArgs(locs, ctx, info)
@@ -748,8 +753,13 @@ private[chisel3] object Serializer {
       case domain.Field.Boolean => b ++= "Bool"
       case domain.Field.Integer => b ++= "Integer"
       case domain.Field.String  => b ++= "String"
+      case domain.Field.Path    => b ++= "Path"
       case domain.Field.List(element) =>
         b ++= "List<"
+        serialize(element)
+        b += '>'
+      case domain.Field.Registry(element) =>
+        b ++= "Registry<"
         serialize(element)
         b += '>'
     }

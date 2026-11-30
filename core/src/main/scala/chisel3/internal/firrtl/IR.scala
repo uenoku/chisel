@@ -215,6 +215,18 @@ private[chisel3] object ir {
     def name: String = throwException("Internal Error! PropExpr has no name")
   }
 
+  /** Registry allocation expression.
+    *
+    * This creates a fresh, empty registry.  Like [[PropExpr]], this is only
+    * expected to be the expression of a [[PropAssign]] so that every use of the
+    * registry refers to the same allocation.
+    *
+    * @param elementType the type of the registry elements
+    */
+  case class RegistryCreate(sourceInfo: SourceInfo, elementType: firrtlir.PropertyType) extends Arg {
+    def name: String = throwException("Internal Error! RegistryCreate has no name")
+  }
+
   /** Domain subfield access expression.
     *
     * Represents accessing a field of a domain port, returning a property value.
@@ -483,6 +495,7 @@ private[chisel3] object ir {
   case class Connect(sourceInfo: SourceInfo, loc: Arg, exp: Arg) extends Command
   case class PropAssign(sourceInfo: SourceInfo, loc: Node, exp: Arg) extends Command
   case class PropertyAssert(sourceInfo: SourceInfo, condition: Arg, message: Arg) extends Command
+  case class RegistryInsert(sourceInfo: SourceInfo, registry: Arg, element: Arg) extends Command
   case class Attach(sourceInfo: SourceInfo, locs: Seq[Node]) extends Command
   case class Stop(id: stop.Stop, sourceInfo: SourceInfo, clock: Arg, ret: Int) extends Definition
 
