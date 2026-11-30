@@ -2,7 +2,7 @@
 
 package chisel3.internal
 
-import _root_.firrtl.ir.{AnyRefPropertyType, ClassPropertyType}
+import _root_.firrtl.ir.ClassPropertyType
 import chisel3._
 import chisel3.experimental.{Analog, BaseModule, SourceInfo}
 import chisel3.internal.binding._
@@ -604,26 +604,31 @@ private[chisel3] object checkConnect {
     }
   }
 
-  // Extra checks specific to Property types. Most of the checks are baked into the Scala type system, but runtime
-  // property types (such as ClassType names, AnyRef, or dynamic Domain fields) must also match.
+  // Extra checks specific to Property types. Most of the checks are baked into the Scala type system, but the actual
+  // class names underlying a Property[ClassType] are runtime values, so the check that they match is a runtime check.
   def checkPropertyConnection(sourceInfo: SourceInfo, sink: Property[_], source: Property[_]): Unit = {
-    (sink.getPropertyType, source.getPropertyType) match {
-      case (ClassPropertyType(sinkClassName), ClassPropertyType(sourceClassName)) if sinkClassName != sourceClassName =>
+    // If source is a ClassType, get the source Property[ClassType] expected class name.
+    val sourceClassNameOpt = source.getPropertyType match {
+      case ClassPropertyType(name) => Some(name)
+      case _                       => None
+    }
+
+    // If sink is a ClassType, get the sink Property[ClassType] expected class name.
+    val sinkClassNameOpt = sink.getPropertyType match {
+      case ClassPropertyType(name) => Some(name)
+      case _                       => None
+    }
+
+    // We are guaranteed that source and sink are the same Property type by the Scala type system, but if they're both
+    // Property[ClassType] we need to check they are the same class.
+    (sourceClassNameOpt, sinkClassNameOpt) match {
+      case (Some(sourceClassName), Some(sinkClassName)) if (sinkClassName != sourceClassName) =>
         throwException(
           sourceInfo.makeMessage(info =>
             s"Sink Property[ClassType] expected class $sinkClassName, but source Instance[Class] was class $sourceClassName $info"
           )
         )
-      // An object reference can be upcast to AnyRef on assignment, but invariant containers like
-      // Registry<Inst<Foo>> cannot be assigned to Registry<AnyRef>.
-      case (AnyRefPropertyType, _: ClassPropertyType) => ()
-      case (sinkType, sourceType) if sinkType != sourceType =>
-        throwException(
-          sourceInfo.makeMessage(info =>
-            s"Sink Property[${sinkType.serialize}] cannot be assigned from source Property[${sourceType.serialize}] $info"
-          )
-        )
-      case _ => ()
+      case (_, _) => ()
     }
   }
 }

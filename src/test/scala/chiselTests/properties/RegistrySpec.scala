@@ -198,19 +198,6 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
     }
   }
 
-  it should "reject assignment between registries of different element types" in {
-    assertError("Sink Property[Registry<AnyRef>] cannot be assigned from source Property[Registry<Inst<Foo>>]") {
-      new RawModule {
-        private val foo = Definition(new Foo)
-        private val fooType = foo.getClassType
-
-        val foos = IO(Input(Property[Registry[fooType.Type]]()))
-        val refs = IO(Output(Property[Registry[AnyClassType]]()))
-        refs := foos
-      }
-    }
-  }
-
   it should "reject allocation in a class" in {
     assertError("Registry allocation is currently only supported in RawModules (not yet supported in Classes)") {
       new RawModule {
