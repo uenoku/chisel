@@ -121,7 +121,7 @@ private[chisel3] object Converter {
       fir.ProbeRead(convert(probe, ctx, info))
     case PropExpr(info, tpe, op, args) =>
       fir.PropExpr(convert(info), tpe, op, args.map(convert(_, ctx, info)))
-    case RegistryCreate(_, elementType) =>
+    case RegistryCreate(elementType) =>
       fir.RegistryCreate(elementType)
     case DomainSubfield(info, domain, fieldName, fieldType) =>
       fir.DomainSubfield(convert(info), convert(domain, ctx, info), fieldName)

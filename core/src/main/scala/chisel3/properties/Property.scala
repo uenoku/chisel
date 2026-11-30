@@ -429,8 +429,8 @@ sealed trait Property[T] extends Element { self =>
     * visible to all holders of this registry.  Duplicate insertions are
     * retained, and the order of elements is unspecified.
     *
-    * An object reference may be inserted into a registry of `AnyClassType`
-    * elements.
+    * In a [[RawModule]], an object reference may also be inserted into a
+    * registry of `AnyClassType` elements.
     *
     * @param element the property value to insert
     */
@@ -438,7 +438,7 @@ sealed trait Property[T] extends Element { self =>
     implicit ev: T =:= Registry[U],
     sourceInfo:  SourceInfo
   ): Unit = {
-    PropertyRegistryOps.insert(this.asInstanceOf[Property[Registry[U]]], element)
+    Registry.insert(this.asInstanceOf[Property[Registry[U]]], element)
   }
 
   /** Check whether a sequence property contains a property value.
@@ -998,44 +998,34 @@ object Registry {
       case other =>
         throwException(s"Internal Error! Expected a registry type, but got ${other.serialize}")
     }
-    val mod = PropertyRegistryOps.requireModuleBody("Registry allocation")
-    val wire = Property.makeWithValueOpt(tpe)
-    wire.autoSeed("_registry")
-    wire.bind(WireBinding(mod, Builder.currentBlock))
-    mod.addCommand(ir.DefWire(sourceInfo, wire))
-    mod.addCommand(ir.PropAssign(sourceInfo, wire.lref, ir.RegistryCreate(sourceInfo, elementType)))
-    wire
-  }
-}
-
-/** Registry property operations.
-  */
-private[chisel3] object PropertyRegistryOps {
-
-  /** Return the enclosing [[RawModule]] if the current block is its body.
-    *
-    * Registry operations are only legal at the top level of a module, i.e., not
-    * inside `when` or `layer` blocks.  Wires are not supported in classes, so
-    * allocation is only supported in modules.
-    */
-  def requireModuleBody(what: String)(implicit sourceInfo: SourceInfo): RawModule = {
-    Builder.referenceUserContainer match {
+    val mod = Builder.referenceUserContainer match {
       case mod: RawModule =>
         if (Builder.currentBlock != mod.getBody)
-          Builder.error(s"$what must be at the top level of a module, not inside a 'when' or 'layer' block")
+          Builder.error(
+            "Registry allocation must be at the top level of a module, not inside a 'when' or 'layer' block"
+          )
         mod
       case _: Class =>
-        Builder.exception(s"$what is currently only supported in RawModules (not yet supported in Classes)")
+        Builder.exception(
+          "Registry allocation is currently only supported in RawModules (not yet supported in Classes)"
+        )
       case _ =>
-        Builder.exception(s"$what is currently only supported in RawModules")
+        Builder.exception("Registry allocation is currently only supported in RawModules")
     }
+    val wire = Property.makeWithValueOpt(tpe)
+    wire.autoSeed("_registry")
+    wire.bind(OpBinding(mod, Builder.currentBlock))
+    mod.addCommand(ir.DefWire(sourceInfo, wire))
+    mod.addCommand(ir.PropAssign(sourceInfo, ir.Node(wire), ir.RegistryCreate(elementType)))
+    wire
   }
 
-  def insert[U](registry: Property[Registry[U]], element: Property[U])(implicit sourceInfo: SourceInfo): Unit = {
+  private[properties] def insert[U](
+    registry: Property[Registry[U]],
+    element:  Property[U]
+  )(implicit sourceInfo: SourceInfo): Unit = {
     requireIsHardware(registry, "registry")
     requireIsHardware(element, "registry element")
-    registry.requireVisible()
-    element.requireVisible()
 
     val elementType = registry.getPropertyType match {
       case fir.RegistryPropertyType(elementType) => elementType
@@ -1054,9 +1044,9 @@ private[chisel3] object PropertyRegistryOps {
           case (fir.AnyRefPropertyType, _: fir.ClassPropertyType) =>
             val wire = Property.makeWithValueOpt(AnyClassType.propertyType)
             wire.autoSeed("_registryElement")
-            wire.bind(WireBinding(mod, Builder.currentBlock))
+            wire.bind(OpBinding(mod, Builder.currentBlock))
             mod.addCommand(ir.DefWire(sourceInfo, wire))
-            mod.addCommand(ir.PropAssign(sourceInfo, wire.lref, element.ref))
+            mod.addCommand(ir.PropAssign(sourceInfo, ir.Node(wire), element.ref))
             wire.ref
           case (expected, actual) =>
             Builder.exception(
@@ -1065,10 +1055,17 @@ private[chisel3] object PropertyRegistryOps {
         }
         mod.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, elementRef))
       case cls: Class =>
-        if (elementType != element.getPropertyType)
-          Builder.exception(
-            s"registry element type ${element.getPropertyType.serialize} does not match registry element type ${elementType.serialize}"
-          )
+        (elementType, element.getPropertyType) match {
+          case (expected, actual) if expected == actual => ()
+          case (fir.AnyRefPropertyType, _: fir.ClassPropertyType) =>
+            Builder.exception(
+              "Inserting a ClassType reference into a Registry[AnyClassType] is not yet supported in Classes"
+            )
+          case (expected, actual) =>
+            Builder.exception(
+              s"registry element type ${actual.serialize} does not match registry element type ${expected.serialize}"
+            )
+        }
         cls.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, element.ref))
       case _ =>
         Builder.exception("Registry insertion is only supported in RawModules and Classes")

@@ -223,7 +223,7 @@ private[chisel3] object ir {
     *
     * @param elementType the type of the registry elements
     */
-  case class RegistryCreate(sourceInfo: SourceInfo, elementType: firrtlir.PropertyType) extends Arg {
+  case class RegistryCreate(elementType: firrtlir.PropertyType) extends Arg {
     def name: String = throwException("Internal Error! RegistryCreate has no name")
   }
 

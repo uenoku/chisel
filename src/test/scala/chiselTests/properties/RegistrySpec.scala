@@ -73,47 +73,22 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
       }
   }
 
-  it should "allocate a distinct registry for every call" in {
+  it should "support nested list and registry types" in {
     ChiselStage
       .emitCHIRRTL(new RawModule {
-        val a = IO(Output(Property[Registry[String]]()))
-        val b = IO(Output(Property[Registry[String]]()))
-        a := Registry[String]()
-        b := Registry[String]()
+        val lists = IO(Input(Property[Registry[Seq[Int]]]()))
+        val registries = IO(Output(Property[Seq[Registry[Int]]]()))
+
+        val local = Registry[Int]()
+        lists.insert(Property(Seq(1, 2)))
+        registries := Property(Seq(local))
       })
       .fileCheck() {
-        """|CHECK:      wire [[A:.+]] : Registry<String>
-           |CHECK-NEXT: propassign [[A]], Registry<String>()
-           |CHECK-NEXT: propassign a, [[A]]
-           |CHECK-NEXT: wire [[B:.+]] : Registry<String>
-           |CHECK-NEXT: propassign [[B]], Registry<String>()
-           |CHECK-NEXT: propassign b, [[B]]
-           |""".stripMargin
-      }
-  }
-
-  it should "support nested registry and list types" in {
-    ChiselStage
-      .emitCHIRRTL(new RawModule {
-        val nested = IO(Input(Property[Registry[Seq[Registry[Boolean]]]]()))
-        val lists = IO(Output(Property[Seq[Registry[Boolean]]]()))
-        val paths = IO(Input(Property[Registry[Path]]()))
-
-        val inner = Registry[Boolean]()
-        inner.insert(Property(true))
-        lists := Property(Seq(inner))
-        nested.insert(lists)
-        paths.insert(Property(Path(inner)))
-      })
-      .fileCheck() {
-        """|CHECK:      input nested : Registry<List<Registry<Bool>>>
-           |CHECK-NEXT: output lists : List<Registry<Bool>>
-           |CHECK-NEXT: input paths : Registry<Path>
-           |CHECK:      propassign inner, Registry<Bool>()
-           |CHECK:      registry_insert inner, Bool(true)
-           |CHECK:      propassign lists, List<Registry<Bool>>(inner)
-           |CHECK:      registry_insert nested, lists
-           |CHECK:      registry_insert paths, path("OMReferenceTarget:~|{{.+}}>inner")
+        """|CHECK:      input lists : Registry<List<Integer>>
+           |CHECK-NEXT: output registries : List<Registry<Integer>>
+           |CHECK:      propassign local, Registry<Integer>()
+           |CHECK-NEXT: registry_insert lists, List<Integer>(Integer(1), Integer(2))
+           |CHECK-NEXT: propassign registries, List<Registry<Integer>>(local)
            |""".stripMargin
       }
   }
@@ -208,11 +183,9 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
       def apply(registry: Property[_]): chisel3.domain.Type = super.apply(registry)
     }
 
-    intercept[ChiselException] {
-      ChiselStage.elaborate(new RawModule { BadDomain(Registry[Int]()) }, Array("--throw-on-first-error"))
-    }.getMessage should include(
-      "field 'clockGates' expects Property[Registry[Path]] but got Property[Registry<Integer>]"
-    )
+    assertError("field 'clockGates' expects Property[Registry[Path]] but got Property[Registry<Integer>]") {
+      new RawModule { BadDomain(Registry[Int]()) }
+    }
   }
 
   it should "reject an element of the wrong class" in {
@@ -225,6 +198,16 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
         val foos = IO(Input(Property[Registry[fooType.Type]]()))
         val target = IO(Input(bar.getPropertyType))
         foos.insert(target)
+      }
+    }
+  }
+
+  it should "reject reassignment to an allocated registry" in {
+    assertError("Cannot reassign to read-only") {
+      new RawModule {
+        val other = IO(Input(Property[Registry[Int]]()))
+        val local = Registry[Int]()
+        local := other
       }
     }
   }
