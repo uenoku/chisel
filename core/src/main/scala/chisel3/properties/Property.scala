@@ -429,8 +429,8 @@ sealed trait Property[T] extends Element { self =>
     * visible to all holders of this registry.  Duplicate insertions are
     * retained, and the order of elements is unspecified.
     *
-    * In a [[RawModule]], an object reference may also be inserted into a
-    * registry of `AnyClassType` elements.
+    * An object reference may be inserted into a registry of `AnyClassType`
+    * elements.
     *
     * @param element the property value to insert
     */
@@ -1032,40 +1032,21 @@ object Registry {
       case other =>
         Builder.exception(s"registry insert requires a Registry, but got ${other.serialize}")
     }
+    (elementType, element.getPropertyType) match {
+      case (expected, actual) if expected == actual           => ()
+      case (fir.AnyRefPropertyType, _: fir.ClassPropertyType) => ()
+      case (expected, actual) =>
+        Builder.exception(
+          s"registry element type ${actual.serialize} does not match registry element type ${expected.serialize}"
+        )
+    }
 
     Builder.referenceUserContainer match {
       case mod: RawModule =>
         if (Builder.currentBlock != mod.getBody)
           Builder.error("Registry insertion must be at the top level of a module, not inside a 'when' or 'layer' block")
-        val elementRef = (elementType, element.getPropertyType) match {
-          case (expected, actual) if expected == actual => element.ref
-          // Object references must be explicitly cast to AnyRef.  Do this by
-          // assigning the reference to an intermediate AnyRef wire.
-          case (fir.AnyRefPropertyType, _: fir.ClassPropertyType) =>
-            val wire = Property.makeWithValueOpt(AnyClassType.propertyType)
-            wire.autoSeed("_registryElement")
-            wire.bind(OpBinding(mod, Builder.currentBlock))
-            mod.addCommand(ir.DefWire(sourceInfo, wire))
-            mod.addCommand(ir.PropAssign(sourceInfo, ir.Node(wire), element.ref))
-            wire.ref
-          case (expected, actual) =>
-            Builder.exception(
-              s"registry element type ${actual.serialize} does not match registry element type ${expected.serialize}"
-            )
-        }
-        mod.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, elementRef))
+        mod.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, element.ref))
       case cls: Class =>
-        (elementType, element.getPropertyType) match {
-          case (expected, actual) if expected == actual => ()
-          case (fir.AnyRefPropertyType, _: fir.ClassPropertyType) =>
-            Builder.exception(
-              "Inserting a ClassType reference into a Registry[AnyClassType] is not yet supported in Classes"
-            )
-          case (expected, actual) =>
-            Builder.exception(
-              s"registry element type ${actual.serialize} does not match registry element type ${expected.serialize}"
-            )
-        }
         cls.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, element.ref))
       case _ =>
         Builder.exception("Registry insertion is only supported in RawModules and Classes")

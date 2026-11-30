@@ -146,9 +146,8 @@ class RegistryExample extends RawModule {
 Registries may only be allocated at the top level of a `RawModule`, i.e., not in
 a `Class` or inside a `when` or `layer` block.  Insertion is supported at the top
 level of both `RawModule`s and `Class`es.  Registries may also be used as domain
-fields with `Field.Registry`, which allows the hardware associated with a domain
-to contribute to it, e.g., by inserting the `Path` of every clock gate in a clock
-domain.
+fields with `Field.Registry`, which allows hardware associated with a domain to
+contribute information to it.
 
 ### Property Expressions
 

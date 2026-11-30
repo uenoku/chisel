@@ -5,32 +5,26 @@ package chiselTests.properties
 import chisel3._
 import chisel3.domain.{Domain, Field}
 import chisel3.experimental.hierarchy.Definition
-import chisel3.properties.{AnyClassType, Class, Path, Property, Registry}
+import chisel3.properties.{AnyClassType, Class, Property, Registry}
 import chisel3.testing.scalatest.FileCheck
 import circt.stage.ChiselStage
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
 object RegistrySpec {
-  object GatedClockDomain extends Domain {
+  object TaggedDomain extends Domain {
     override def fields = Seq(
       "name" -> Field.String,
-      "clockGates" -> Field.Registry(Field.Path)
+      "tags" -> Field.Registry(Field.String)
     )
 
     def apply(name: String): chisel3.domain.Type =
-      super.apply(Property(name), Registry[Path]())
+      super.apply(Property(name), Registry[String]())
   }
 
-  class ClockGate extends RawModule {
-    val D = IO(Input(GatedClockDomain.Type()))
-    val clock = IO(Input(Clock()))
-    val gated = IO(Output(Clock()))
-    associate(clock, D)
-    associate(gated, D)
-    gated := clock
-
-    D.field.clockGates.asInstanceOf[Property[Registry[Path]]].insert(Property(Path(gated)))
+  class TaggedChild extends RawModule {
+    val D = IO(Input(TaggedDomain.Type()))
+    D.field.tags.asInstanceOf[Property[Registry[String]]].insert(Property("child"))
   }
 }
 
@@ -117,9 +111,7 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
            |CHECK:      object [[OBJ:.+]] of Foo
            |CHECK-NEXT: registry_insert foos, [[OBJ]]
            |CHECK-NEXT: registry_insert refs, ref
-           |CHECK-NEXT: wire [[CAST:.+]] : AnyRef
-           |CHECK-NEXT: propassign [[CAST]], [[OBJ]]
-           |CHECK-NEXT: registry_insert refs, [[CAST]]
+           |CHECK-NEXT: registry_insert refs, [[OBJ]]
            |""".stripMargin
       }
   }
@@ -149,41 +141,35 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
     ChiselStage
       .emitCHIRRTL(new RawModule {
         override def desiredName = "Top"
-        val clock = IO(Input(Clock()))
-        val gated = IO(Output(Clock()))
-        val A = IO(Output(GatedClockDomain.Type()))
+        val A = IO(Output(TaggedDomain.Type()))
 
-        val d = GatedClockDomain("clk")
+        val d = TaggedDomain("dom")
         domain.define(A, d)
-        associate(clock, A)
-        associate(gated, A)
 
-        val gate = Module(new ClockGate)
-        domain.define(gate.D, A)
-        gate.clock := clock
-        gated := gate.gated
+        val child = Module(new TaggedChild)
+        domain.define(child.D, A)
       })
       .fileCheck() {
-        """|CHECK:      domain GatedClockDomain :
+        """|CHECK:      domain TaggedDomain :
            |CHECK-NEXT:   name : String
-           |CHECK-NEXT:   clockGates : Registry<Path>
-           |CHECK:      module ClockGate :
-           |CHECK:        registry_insert D.clockGates, path("OMReferenceTarget:~|ClockGate>gated")
+           |CHECK-NEXT:   tags : Registry<String>
+           |CHECK:      module TaggedChild :
+           |CHECK:        registry_insert D.tags, String("child")
            |CHECK:      public module Top :
-           |CHECK:        wire [[REGISTRY:.+]] : Registry<Path>
-           |CHECK-NEXT:   propassign [[REGISTRY]], Registry<Path>()
-           |CHECK-NEXT:   domain [[D:.+]] of GatedClockDomain(String("clk"), [[REGISTRY]])
+           |CHECK:        wire [[REGISTRY:.+]] : Registry<String>
+           |CHECK-NEXT:   propassign [[REGISTRY]], Registry<String>()
+           |CHECK-NEXT:   domain [[D:.+]] of TaggedDomain(String("dom"), [[REGISTRY]])
            |""".stripMargin
       }
   }
 
   it should "reject a registry of the wrong type in a domain field" in {
     object BadDomain extends Domain {
-      override def fields = Seq("clockGates" -> Field.Registry(Field.Path))
+      override def fields = Seq("tags" -> Field.Registry(Field.String))
       def apply(registry: Property[_]): chisel3.domain.Type = super.apply(registry)
     }
 
-    assertError("field 'clockGates' expects Property[Registry[Path]] but got Property[Registry<Integer>]") {
+    assertError("field 'tags' expects Property[Registry[String]] but got Property[Registry<Integer>]") {
       new RawModule { BadDomain(Registry[Int]()) }
     }
   }

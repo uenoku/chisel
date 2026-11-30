@@ -9,7 +9,6 @@ import chisel3.properties.Property
 import chisel3.properties.PropertyType.{
   boolPropertyTypeInstance,
   intPropertyTypeInstance,
-  pathTypeInstance,
   stringPropertyTypeInstance,
   Aux
 }
@@ -58,14 +57,6 @@ object Field {
     private[domain] def typeName:             scala.Predef.String = "String"
   }
 
-  /** A path type */
-  object Path extends Type {
-    private[domain] type PropertyType = chisel3.properties.Path
-    private[domain] val propertyType: Aux[chisel3.properties.Path, chisel3.properties.Path, _] = pathTypeInstance
-    private[domain] def expectedPropertyType: _root_.firrtl.ir.PropertyType = _root_.firrtl.ir.PathPropertyType
-    private[domain] def typeName:             scala.Predef.String = "Path"
-  }
-
   /** A list type containing values of `element`.
     *
     * Lists may be nested, for example:
@@ -96,12 +87,11 @@ object Field {
     *
     * A registry is an unordered, append-only collection shared by reference.
     * This allows hardware associated with a domain to contribute information
-    * to the domain, e.g., to collect the paths of all clock gates in a clock
-    * domain:
+    * to the domain:
     * {{{
-    * object GatedClockDomain extends Domain {
-    *   override def fields = Seq("clockGates" -> Field.Registry(Field.Path))
-    *   def apply(): chisel3.domain.Type = super.apply(chisel3.properties.Registry[chisel3.properties.Path]())
+    * object MyDomain extends Domain {
+    *   override def fields = Seq("tags" -> Field.Registry(Field.String))
+    *   def apply(): chisel3.domain.Type = super.apply(chisel3.properties.Registry[scala.Predef.String]())
     * }
     * }}}
     * Domain fields of this type are accessed as
@@ -146,7 +136,7 @@ object Field {
   *     "qux" -> Field.String,
   *     "roots" -> Field.List(Field.Integer),
   *     "names" -> Field.List(Field.List(Field.String)),
-  *     "paths" -> Field.Registry(Field.Path)
+  *     "tags" -> Field.Registry(Field.String)
   *   )
   * }
   * }}}
