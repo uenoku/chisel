@@ -119,14 +119,12 @@ class SequenceExample extends RawModule {
 ### Property Registries
 
 A `Property[Registry[A]]` is an unordered, append-only collection of `A` values
-that is shared by reference.  Unlike a `Property[Seq[A]]`, which is an immutable
-value, a registry can be populated from anywhere the registry is visible: every
-insertion is observed by every port, wire, or domain field that refers to the
-same registry.  Registries keep duplicates, and the order of the elements is
-unspecified.  The contents of a registry cannot be read in Chisel.
+that is shared by reference.  Unlike an immutable `Property[Seq[A]]`, a registry
+can be populated from anywhere it is visible, and every insertion is observed by
+all references to it.  Registries keep duplicates, and their contents cannot be
+read in Chisel.
 
-A fresh, empty registry is allocated with `Registry[A]()`, and values are added
-with `insert`:
+`Registry[A]()` allocates an empty registry, and `insert` adds values:
 
 ```scala mdoc:silent
 import chisel3.properties.Registry
@@ -143,11 +141,11 @@ class RegistryExample extends RawModule {
 }
 ```
 
-Registries may only be allocated at the top level of a `RawModule`, i.e., not in
-a `Class` or inside a `when` or `layer` block.  Insertion is supported at the top
-level of both `RawModule`s and `Class`es.  Registries may also be used as domain
-fields with `Field.Registry`, which allows hardware associated with a domain to
-contribute information to it.
+Registries may only be allocated at the top level of a `RawModule` (not in a
+`Class`, `when`, or `layer`), but may be inserted into at the top level of a
+`RawModule` or `Class`.  Registries may also be used as domain fields with
+`Field.Registry`, allowing hardware associated with a domain to contribute
+information to it.
 
 ### Property Expressions
 
