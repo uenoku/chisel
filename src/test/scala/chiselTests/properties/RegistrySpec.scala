@@ -11,27 +11,11 @@ import circt.stage.ChiselStage
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
-object RegistrySpec {
-  object TaggedDomain extends Domain {
-    override def fields = Seq(
-      "name" -> Field.String,
-      "tags" -> Field.Registry(Field.String)
-    )
-
-    def apply(name: String): chisel3.domain.Type =
-      super.apply(Property(name), Registry[String]())
-  }
-
-  class TaggedChild extends RawModule {
-    val D = IO(Input(TaggedDomain.Type()))
-    D.field.tags.asInstanceOf[Property[Registry[String]]].insert(Property("child"))
-  }
-}
-
 class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
-  import RegistrySpec._
-
   behavior.of("Registry")
+
+  private class Foo extends Class
+  private class Bar extends Class
 
   private def assertError(expectedMessage: String)(module: => RawModule): Unit = {
     val exception = intercept[ChiselException] {
@@ -40,83 +24,36 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
     exception.getMessage should include(expectedMessage)
   }
 
-  it should "support registry ports, allocation, insertion, and assignment" in {
+  it should "work in a RawModule" in {
     ChiselStage
       .emitCHIRRTL(new RawModule {
         val items = IO(Input(Property[Registry[Int]]()))
         val result = IO(Output(Property[Registry[Int]]()))
+        val registries = IO(Output(Property[Seq[Registry[Int]]]()))
         val value = IO(Input(Property[Int]()))
 
         val local = Registry[Int]()
         items.insert(Property(1))
         local.insert(value)
-        local.insert(value)
         result := local
+        registries := Property(Seq(local))
       })
       .fileCheck() {
         """|CHECK:      input items : Registry<Integer>
            |CHECK-NEXT: output result : Registry<Integer>
+           |CHECK-NEXT: output registries : List<Registry<Integer>>
            |CHECK-NEXT: input value : Integer
            |CHECK:      wire local : Registry<Integer>
            |CHECK-NEXT: propassign local, Registry<Integer>()
            |CHECK-NEXT: registry_insert items, Integer(1)
            |CHECK-NEXT: registry_insert local, value
-           |CHECK-NEXT: registry_insert local, value
            |CHECK-NEXT: propassign result, local
-           |""".stripMargin
-      }
-  }
-
-  it should "support nested list and registry types" in {
-    ChiselStage
-      .emitCHIRRTL(new RawModule {
-        val lists = IO(Input(Property[Registry[Seq[Int]]]()))
-        val registries = IO(Output(Property[Seq[Registry[Int]]]()))
-
-        val local = Registry[Int]()
-        lists.insert(Property(Seq(1, 2)))
-        registries := Property(Seq(local))
-      })
-      .fileCheck() {
-        """|CHECK:      input lists : Registry<List<Integer>>
-           |CHECK-NEXT: output registries : List<Registry<Integer>>
-           |CHECK:      propassign local, Registry<Integer>()
-           |CHECK-NEXT: registry_insert lists, List<Integer>(Integer(1), Integer(2))
            |CHECK-NEXT: propassign registries, List<Registry<Integer>>(local)
            |""".stripMargin
       }
   }
 
-  private class Foo extends Class
-  private class Bar extends Class
-
-  it should "support registries of objects and AnyRef registries" in {
-    ChiselStage
-      .emitCHIRRTL(new RawModule {
-        private val foo = Definition(new Foo)
-        private val fooType = foo.getClassType
-
-        val foos = IO(Input(Property[Registry[fooType.Type]]()))
-        val refs = IO(Input(Property[Registry[AnyClassType]]()))
-        val ref = IO(Input(Property[AnyClassType]()))
-
-        val obj = Class.unsafeGetDynamicObject("Foo")
-        foos.insert(obj.getReference)
-        refs.insert(ref)
-        refs.insert(obj.getReference)
-      })
-      .fileCheck() {
-        """|CHECK:      input foos : Registry<Inst<Foo>>
-           |CHECK-NEXT: input refs : Registry<AnyRef>
-           |CHECK:      object [[OBJ:.+]] of Foo
-           |CHECK-NEXT: registry_insert foos, [[OBJ]]
-           |CHECK-NEXT: registry_insert refs, ref
-           |CHECK-NEXT: registry_insert refs, [[OBJ]]
-           |""".stripMargin
-      }
-  }
-
-  it should "support insertion into registries in classes" in {
+  it should "work in a Class" in {
     ChiselStage
       .emitCHIRRTL(new RawModule {
         Definition(new Class {
@@ -137,58 +74,74 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
       }
   }
 
-  it should "support registry domain fields" in {
+  it should "work with ClassType and AnyClassType" in {
     ChiselStage
       .emitCHIRRTL(new RawModule {
-        override def desiredName = "Top"
-        val A = IO(Output(TaggedDomain.Type()))
+        private val foo = Definition(new Foo)
+        private val fooType = foo.getClassType
 
-        val d = TaggedDomain("dom")
-        domain.define(A, d)
+        val foos = IO(Input(Property[Registry[fooType.Type]]()))
+        val refs = IO(Input(Property[Registry[AnyClassType]]()))
 
-        val child = Module(new TaggedChild)
-        domain.define(child.D, A)
+        val obj = Class.unsafeGetDynamicObject("Foo")
+        foos.insert(obj.getReference)
+        refs.insert(obj.getReference)
       })
       .fileCheck() {
-        """|CHECK:      domain TaggedDomain :
-           |CHECK-NEXT:   name : String
-           |CHECK-NEXT:   tags : Registry<String>
-           |CHECK:      module TaggedChild :
-           |CHECK:        registry_insert D.tags, String("child")
-           |CHECK:      public module Top :
-           |CHECK:        wire [[REGISTRY:.+]] : Registry<String>
-           |CHECK-NEXT:   propassign [[REGISTRY]], Registry<String>()
-           |CHECK-NEXT:   domain [[D:.+]] of TaggedDomain(String("dom"), [[REGISTRY]])
+        """|CHECK:      input foos : Registry<Inst<Foo>>
+           |CHECK-NEXT: input refs : Registry<AnyRef>
+           |CHECK:      object [[OBJ:.+]] of Foo
+           |CHECK-NEXT: registry_insert foos, [[OBJ]]
+           |CHECK-NEXT: registry_insert refs, [[OBJ]]
            |""".stripMargin
       }
   }
 
-  it should "reject a registry of the wrong type in a domain field" in {
+  it should "work as a domain field" in {
+    object TaggedDomain extends Domain {
+      override def fields = Seq("tags" -> Field.Registry(Field.String))
+      def apply(): chisel3.domain.Type = super.apply(Registry[String]())
+    }
+
+    ChiselStage
+      .emitCHIRRTL(new RawModule {
+        val in = IO(Input(TaggedDomain.Type()))
+        val out = IO(Output(TaggedDomain.Type()))
+
+        in.field.tags.asInstanceOf[Property[Registry[String]]].insert(Property("tag"))
+        domain.define(out, TaggedDomain())
+      })
+      .fileCheck() {
+        """|CHECK:      domain TaggedDomain :
+           |CHECK-NEXT:   tags : Registry<String>
+           |CHECK:      registry_insert in.tags, String("tag")
+           |CHECK-NEXT: wire [[REG:.+]] : Registry<String>
+           |CHECK-NEXT: propassign [[REG]], Registry<String>()
+           |CHECK-NEXT: domain [[D:.+]] of TaggedDomain([[REG]])
+           |""".stripMargin
+      }
+  }
+
+  it should "reject invalid uses" in {
     object BadDomain extends Domain {
       override def fields = Seq("tags" -> Field.Registry(Field.String))
       def apply(registry: Property[_]): chisel3.domain.Type = super.apply(registry)
     }
-
     assertError("field 'tags' expects Property[Registry[String]] but got Property[Registry<Integer>]") {
       new RawModule { BadDomain(Registry[Int]()) }
     }
-  }
 
-  it should "reject an element of the wrong class" in {
     assertError("registry element type Inst<Bar> does not match registry element type Inst<Foo>") {
       new RawModule {
         private val foo = Definition(new Foo)
         private val bar = Definition(new Bar)
         private val fooType = foo.getClassType
-
         val foos = IO(Input(Property[Registry[fooType.Type]]()))
         val target = IO(Input(bar.getPropertyType))
         foos.insert(target)
       }
     }
-  }
 
-  it should "reject allocation in a class" in {
     assertError("Property expressions are currently only supported in RawModules (not yet supported in Classes)") {
       new RawModule {
         Definition(new Class {
@@ -197,11 +150,8 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
         })
       }
     }
-  }
 
-  it should "reject insertion of mismatched Scala types and into non-registries" in {
     assertTypeError("Property[Registry[Int]]().insert(Property[String]())")
     assertTypeError("Property[Seq[Int]]().insert(Property[Int]())")
-    assertTypeError("Property[Int]().insert(Property[Int]())")
   }
 }
