@@ -82,8 +82,7 @@ private[chisel3] class SeqPropertyType[A, F[A] <: Seq[A], PT <: PropertyType[A]]
 
 /** PropertyType for registries of elements of type `A`.
   *
-  * Registries have no literal representation, so there is no underlying value.
-  * Registry values are created with [[Registry.apply]].
+  * Registries have no literal representation; they are created with [[Registry.apply]].
   */
 private[chisel3] class RegistryPropertyType[A, PT <: PropertyType[A]](val tpe: PT)
     extends RecursivePropertyType[Registry[A]] {
@@ -425,14 +424,7 @@ sealed trait Property[T] extends Element { self =>
 
   /** Insert an element into this registry (only available for `Property[Registry[U]]`).
     *
-    * Registries are append-only and shared by reference, so every insertion is
-    * visible to all holders of this registry.  Duplicate insertions are
-    * retained, and the order of elements is unspecified.
-    *
-    * An object reference may be inserted into a registry of `AnyClassType`
-    * elements.
-    *
-    * @param element the property value to insert
+    * An object reference may be inserted into a registry of `AnyClassType`.
     */
   final def insert[U](element: Property[U])(
     implicit ev: T =:= Registry[U],
@@ -978,15 +970,12 @@ object PropertyBooleanOps {
 
 /** Marker type for a registry of property values of type `T`.
   *
-  * A registry is an unordered, append-only collection of property values that
-  * is shared by reference: every insertion into a registry is visible through
-  * every port, wire, or domain field that refers to it.  Registries keep
-  * duplicate values, and their order is unspecified.  The contents of a
-  * registry cannot be read by Chisel; they are only observable after
-  * evaluation of the property graph.
+  * A registry is an unordered, append-only collection shared by reference:
+  * every insertion is visible through every reference to it.  Its contents
+  * cannot be read in Chisel.
   *
   * This type has no values and is only used as the type parameter of a
-  * [[Property]]. For example:
+  * [[Property]]:
   * {{{
   * val registry = IO(Output(Property[Registry[Int]]()))
   * val local = Registry[Int]()
@@ -998,13 +987,7 @@ sealed abstract class Registry[T] private ()
 
 object Registry {
 
-  /** Allocate a fresh, empty registry of elements of type `T`.
-    *
-    * Each call creates a distinct registry.  The returned property may be used
-    * multiple times and every use refers to the same registry.
-    *
-    * @return a property referring to the new registry
-    */
+  /** Allocate a fresh, empty registry of elements of type `T`. */
   def apply[T]()(implicit tpe: PropertyType[Registry[T]], sourceInfo: SourceInfo): Property[tpe.Type] = {
     val fir.RegistryPropertyType(elementType) = tpe.getPropertyType(): @unchecked
     PropertyExpressionHelpers.registryCreate(sourceInfo, Property.makeWithValueOpt(tpe), elementType)

@@ -85,18 +85,8 @@ object Field {
 
   /** A registry type containing values of `element`.
     *
-    * A registry is an unordered, append-only collection shared by reference.
     * This allows hardware associated with a domain to contribute information
-    * to the domain:
-    * {{{
-    * object MyDomain extends Domain {
-    *   override def fields = Seq("tags" -> Field.Registry(Field.String))
-    *   def apply(): chisel3.domain.Type = super.apply(chisel3.properties.Registry[scala.Predef.String]())
-    * }
-    * }}}
-    * Domain fields of this type are accessed as
-    * `Property[chisel3.properties.Registry[A]]` and are written with
-    * `insert`.
+    * to it via `insert`.
     */
   final case class Registry(element: Type) extends Type {
     private[domain] type PropertyType = chisel3.properties.Registry[element.PropertyType]

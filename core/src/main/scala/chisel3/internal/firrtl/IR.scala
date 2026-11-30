@@ -215,13 +215,9 @@ private[chisel3] object ir {
     def name: String = throwException("Internal Error! PropExpr has no name")
   }
 
-  /** Registry allocation expression.
+  /** Allocate a fresh, empty registry.
     *
-    * This creates a fresh, empty registry.  Like [[PropExpr]], this is only
-    * expected to be the expression of a [[PropAssign]] so that every use of the
-    * registry refers to the same allocation.
-    *
-    * @param elementType the type of the registry elements
+    * Like [[PropExpr]], this is only expected to be the expression of a [[PropAssign]].
     */
   case class RegistryCreate(elementType: firrtlir.PropertyType) extends Arg {
     def name: String = throwException("Internal Error! RegistryCreate has no name")
