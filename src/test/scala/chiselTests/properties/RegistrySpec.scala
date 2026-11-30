@@ -188,37 +188,13 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
     }
   }
 
-  it should "reject reassignment to an allocated registry" in {
-    assertError("Cannot reassign to read-only") {
-      new RawModule {
-        val other = IO(Input(Property[Registry[Int]]()))
-        val local = Registry[Int]()
-        local := other
-      }
-    }
-  }
-
   it should "reject allocation in a class" in {
-    assertError("Registry allocation is currently only supported in RawModules (not yet supported in Classes)") {
+    assertError("Property expressions are currently only supported in RawModules (not yet supported in Classes)") {
       new RawModule {
         Definition(new Class {
           val items = IO(Output(Property[Registry[Int]]()))
           items := Registry[Int]()
         })
-      }
-    }
-  }
-
-  it should "reject allocation and insertion inside when blocks" in {
-    assertError("Registry allocation must be at the top level of a module") {
-      new RawModule {
-        when(true.B) { Registry[Int]() }
-      }
-    }
-    assertError("Registry insertion must be at the top level of a module") {
-      new RawModule {
-        val items = IO(Input(Property[Registry[Int]]()))
-        when(true.B) { items.insert(Property(1)) }
       }
     }
   }

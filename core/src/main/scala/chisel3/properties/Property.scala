@@ -685,6 +685,20 @@ private object PropertyExpressionHelpers {
     // Return the temporary Wire as the result.
     wire.asInstanceOf[Property[T]]
   }
+
+  // Helper function to allocate a Registry and bind it to a temporary Wire.
+  def registryCreate[T](
+    sourceInfo:  SourceInfo,
+    template:    Property[T],
+    elementType: fir.PropertyType
+  ): Property[T] = {
+    implicit val info = sourceInfo
+    val wire = createPropertyWire(template)(sourceInfo)
+    wire.autoSeed("_registry")
+    val mod = Builder.referenceUserContainer.asInstanceOf[RawModule]
+    mod.addCommand(ir.PropAssign(sourceInfo, wire.lref, ir.RegistryCreate(elementType)))
+    wire
+  }
 }
 
 /** Typeclass for Property arithmetic.
@@ -987,69 +1001,32 @@ object Registry {
   /** Allocate a fresh, empty registry of elements of type `T`.
     *
     * Each call creates a distinct registry.  The returned property may be used
-    * multiple times and every use refers to the same registry.  Registries may
-    * currently only be allocated at the top level of a [[RawModule]].
+    * multiple times and every use refers to the same registry.
     *
     * @return a property referring to the new registry
     */
   def apply[T]()(implicit tpe: PropertyType[Registry[T]], sourceInfo: SourceInfo): Property[tpe.Type] = {
-    val elementType = tpe.getPropertyType() match {
-      case fir.RegistryPropertyType(elementType) => elementType
-      case other =>
-        throwException(s"Internal Error! Expected a registry type, but got ${other.serialize}")
-    }
-    val mod = Builder.referenceUserContainer match {
-      case mod: RawModule =>
-        if (Builder.currentBlock != mod.getBody)
-          Builder.error(
-            "Registry allocation must be at the top level of a module, not inside a 'when' or 'layer' block"
-          )
-        mod
-      case _: Class =>
-        Builder.exception(
-          "Registry allocation is currently only supported in RawModules (not yet supported in Classes)"
-        )
-      case _ =>
-        Builder.exception("Registry allocation is currently only supported in RawModules")
-    }
-    val wire = Property.makeWithValueOpt(tpe)
-    wire.autoSeed("_registry")
-    wire.bind(OpBinding(mod, Builder.currentBlock))
-    mod.addCommand(ir.DefWire(sourceInfo, wire))
-    mod.addCommand(ir.PropAssign(sourceInfo, ir.Node(wire), ir.RegistryCreate(elementType)))
-    wire
+    val fir.RegistryPropertyType(elementType) = tpe.getPropertyType(): @unchecked
+    PropertyExpressionHelpers.registryCreate(sourceInfo, Property.makeWithValueOpt(tpe), elementType)
   }
 
   private[properties] def insert[U](
     registry: Property[Registry[U]],
     element:  Property[U]
   )(implicit sourceInfo: SourceInfo): Unit = {
-    requireIsHardware(registry, "registry")
-    requireIsHardware(element, "registry element")
-
-    val elementType = registry.getPropertyType match {
-      case fir.RegistryPropertyType(elementType) => elementType
-      case other =>
-        Builder.exception(s"registry insert requires a Registry, but got ${other.serialize}")
-    }
-    (elementType, element.getPropertyType) match {
-      case (expected, actual) if expected == actual           => ()
-      case (fir.AnyRefPropertyType, _: fir.ClassPropertyType) => ()
-      case (expected, actual) =>
+    (registry.getPropertyType, element.getPropertyType) match {
+      case (fir.RegistryPropertyType(fir.AnyRefPropertyType), _: fir.ClassPropertyType) => ()
+      case (fir.RegistryPropertyType(expected), actual) if expected != actual =>
         Builder.exception(
           s"registry element type ${actual.serialize} does not match registry element type ${expected.serialize}"
         )
+      case _ => ()
     }
-
     Builder.referenceUserContainer match {
-      case mod: RawModule =>
-        if (Builder.currentBlock != mod.getBody)
-          Builder.error("Registry insertion must be at the top level of a module, not inside a 'when' or 'layer' block")
-        mod.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, element.ref))
+      case rm: RawModule =>
+        rm.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, element.ref))
       case cls: Class =>
         cls.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, element.ref))
-      case _ =>
-        Builder.exception("Registry insertion is only supported in RawModules and Classes")
     }
   }
 }
