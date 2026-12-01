@@ -132,9 +132,7 @@ import chisel3.properties.Registry
 class RegistryExample extends RawModule {
   val inPort = IO(Input(Property[Registry[Int]]()))
   val outPort = IO(Output(Property[Registry[Int]]()))
-  // Insert into a registry provided by the parent.
   inPort.insert(Property(1))
-  // Allocate a new registry, insert into it, and expose it to the parent.
   val local = Registry[Int]()
   local.insert(Property(2))
   outPort := local

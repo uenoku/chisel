@@ -80,10 +80,6 @@ private[chisel3] class SeqPropertyType[A, F[A] <: Seq[A], PT <: PropertyType[A]]
     value.map(v => tpe.convertUnderlying(v, info))
 }
 
-/** PropertyType for registries of elements of type `A`.
-  *
-  * Registries have no literal representation; they are created with [[Registry.apply]].
-  */
 private[chisel3] class RegistryPropertyType[A, PT <: PropertyType[A]](val tpe: PT)
     extends RecursivePropertyType[Registry[A]] {
   type Type = Registry[tpe.Type]
@@ -677,7 +673,6 @@ private object PropertyExpressionHelpers {
     // Return the temporary Wire as the result.
     wire.asInstanceOf[Property[T]]
   }
-
 }
 
 /** Typeclass for Property arithmetic.

@@ -325,7 +325,6 @@ private[chisel3] object ir {
 
   case class DefWire(sourceInfo: SourceInfo, id: Data) extends Definition
 
-  /** Declare a fresh, empty registry as a named operation result. */
   case class RegistryCreate(sourceInfo: SourceInfo, id: Property[_]) extends Definition
 
   case class DefReg(sourceInfo: SourceInfo, id: Data, clock: Arg) extends Definition
