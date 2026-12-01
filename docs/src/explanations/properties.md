@@ -43,6 +43,7 @@ The following are legal `Property` types:
 * `Property[String]`
 * `Property[Boolean]`
 * `Property[Seq[A]]` (where `A` is itself a `Property`)
+* `Property[Registry[A]]` (where `A` is itself a `Property`)
 
 ## Using Properties
 
@@ -112,6 +113,23 @@ class SequenceExample extends RawModule {
   outPort1 := Property(Seq(123, 456))
   // Property ports and literals can be mixed together into a Seq
   outPort2 := Property(Seq(inPort, Property(789)))
+}
+```
+
+### Property Registries
+
+A `Property[Registry[A]]` is a shared reference to a mutable, unordered collection
+of `A` values. Values can be added but not read in Chisel. Use `Registry[A]()`
+to create one and `insert` to add values:
+
+```scala mdoc:silent
+import chisel3.properties.Registry
+
+class RegistryExample extends RawModule {
+  val outPort = IO(Output(Property[Registry[Int]]()))
+  val local = Registry[Int]()
+  local.insert(Property(1))
+  outPort := local
 }
 ```
 
