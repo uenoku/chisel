@@ -744,7 +744,6 @@ case object PathPropertyType extends PropertyType
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class SequencePropertyType(tpe: PropertyType) extends PropertyType
 
-/** An unordered, append-only collection of property values shared by reference. */
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class RegistryPropertyType(tpe: PropertyType) extends PropertyType
 

@@ -104,7 +104,16 @@ class Class extends BaseModule {
     */
   private[chisel3] def addCommand(c: PropertyAssert): Unit = addCommandImpl(c)
 
-  private[chisel3] def addCommand(c: DefRegistry):    Unit = addCommandImpl(c)
+  /** Add a DefRegistry command to the Class
+    *
+    * Most commands are unsupported in Class, so the internal addCommand API explicitly supports certain commands.
+    */
+  private[chisel3] def addCommand(c: DefRegistry): Unit = addCommandImpl(c)
+
+  /** Add a RegistryInsert command to the Class
+    *
+    * Most commands are unsupported in Class, so the internal addCommand API explicitly supports certain commands.
+    */
   private[chisel3] def addCommand(c: RegistryInsert): Unit = addCommandImpl(c)
 
   /** Add a DefObject command to the Class

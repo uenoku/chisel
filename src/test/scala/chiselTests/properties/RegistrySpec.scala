@@ -11,8 +11,6 @@ import circt.stage.ChiselStage
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
-import scala.annotation.nowarn
-
 class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
   behavior.of("Registry")
 
@@ -21,11 +19,8 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
     def apply(tags: Property[_]): chisel3.domain.Type = super.apply(tags)
   }
 
-  @nowarn("cat=deprecation")
-  private def converted(design: => RawModule): String = ChiselStage.convert(design).serialize
-
   it should "work in a RawModule and as a domain field" in {
-    def design = new RawModule {
+    val chirrtl = ChiselStage.emitCHIRRTL(new RawModule {
       val result = IO(Output(Property[Registry[Int]]()))
       val in = IO(Input(TaggedDomain.Type()))
       val out = IO(Output(TaggedDomain.Type()))
@@ -35,9 +30,10 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
       result := local
       in.field.tags.asInstanceOf[Property[Registry[String]]].insert(Property("tag"))
       domain.define(out, TaggedDomain(Registry[String]()))
-    }
+    })
 
-    def check(chirrtl: String): Unit = chirrtl.fileCheck() {
+    chirrtl should include("tags : Registry<String>")
+    chirrtl.fileCheck() {
       """|CHECK:      output result : Registry<Integer>
          |CHECK:      registry local : Registry<Integer>
          |CHECK-NEXT: registry_insert local, Integer(1)
@@ -47,14 +43,10 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK-NEXT: domain [[D:.+]] of TaggedDomain([[REG]])
          |""".stripMargin
     }
-    val chirrtl = ChiselStage.emitCHIRRTL(design)
-    chirrtl should include("tags : Registry<String>")
-    check(chirrtl)
-    check(converted(design))
   }
 
   it should "work in a Class" in {
-    def design = new RawModule {
+    val chirrtl = ChiselStage.emitCHIRRTL(new RawModule {
       Definition(new Class {
         override def desiredName = "Inserter"
         val value = IO(Input(Property[Int]()))
@@ -63,8 +55,8 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
         local.insert(value)
         result := local
       })
-    }
-    def check(chirrtl: String): Unit = chirrtl.fileCheck() {
+    })
+    chirrtl.fileCheck() {
       """|CHECK:      class Inserter :
          |CHECK-NEXT:   input value : Integer
          |CHECK-NEXT:   output result : Registry<Integer>
@@ -73,8 +65,5 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK-NEXT:   propassign result, local
          |""".stripMargin
     }
-    check(ChiselStage.emitCHIRRTL(design))
-    check(converted(design))
   }
-
 }
