@@ -6,7 +6,7 @@ import chisel3._
 import chisel3.domain.{domainOf, Domain, Field}
 import chisel3.domains.ClockDomain
 import chisel3.experimental.dataview._
-import chisel3.properties.Property
+import chisel3.properties.{Path, Property, Registry}
 import chisel3.testing.FileCheck
 import chisel3.experimental.hierarchy.{instantiable, public, Instantiate}
 import circt.stage.ChiselStage
@@ -51,6 +51,7 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK-NEXT:     name : String
          |CHECK-NEXT:     source : String
          |CHECK-NEXT:     relationship : String
+         |CHECK-NEXT:     clockGate : Registry<Path>
          |
          |CHECK:        domain PowerDomain :
          |CHECK-NEXT:     name : String
@@ -286,7 +287,8 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK:   output B : Domain of ClockDomain
          |CHECK:   wire [[name:.+]] : String
          |CHECK:   propassign [[name]], string_concat(A.name, String("_1to4"))
-         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("synchronous"))
+         |CHECK:   registry [[gates:.+]] : Registry<Path>
+         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("synchronous"), [[gates]])
          |CHECK:   domain_define B = [[b]]
          |""".stripMargin
     }
@@ -309,7 +311,8 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK:   output B : Domain of ClockDomain
          |CHECK:   wire [[name:.+]] : String
          |CHECK:   propassign [[name]], string_concat(A.name, String("_2to3"))
-         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("rational"))
+         |CHECK:   registry [[gates:.+]] : Registry<Path>
+         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("rational"), [[gates]])
          |CHECK:   domain_define B = [[b]]
          |""".stripMargin
     }
@@ -608,6 +611,21 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
   }
 
   behavior of "Clock Domains"
+
+  they should "register a clock gate instance" in {
+    class ClockGate extends RawModule
+    class Top extends RawModule {
+      val clockDomain = IO(Input(ClockDomain.Type()))
+      val gate = Module(new ClockGate)
+      clockDomain.field.clockGate.asInstanceOf[Property[Registry[Path]]].insert(Property(Path(gate)))
+    }
+
+    ChiselStage.emitCHIRRTL(new Top).fileCheck() {
+      """|CHECK: clockGate : Registry<Path>
+         |CHECK: registry_insert clockDomain.clockGate, path("OMInstanceTarget:~|Top/gate:ClockGate")
+         |""".stripMargin
+    }
+  }
 
   they should "check that two domains are synchronous" in {
 
