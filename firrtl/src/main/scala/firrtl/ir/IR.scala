@@ -382,6 +382,12 @@ case class DefInstanceChoice(info: Info, name: String, default: String, option: 
 case class DefObject(info: Info, name: String, cls: String) extends Statement with IsDeclaration with UseSerializer
 
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
+case class DefRegistry(info: Info, name: String, tpe: RegistryPropertyType)
+    extends Statement
+    with IsDeclaration
+    with UseSerializer
+
+@deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 object ReadUnderWrite extends Enumeration {
   val Undefined = Value("undefined")
   val Old = Value("old")
@@ -435,6 +441,11 @@ case class PropertyAssert(info: Info, condition: Expression, message: String)
     with UseSerializer
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class PropertyAssertExpression(info: Info, condition: Expression, message: Expression)
+    extends Statement
+    with HasInfo
+    with UseSerializer
+@deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
+case class RegistryInsert(info: Info, registry: Expression, element: Expression)
     extends Statement
     with HasInfo
     with UseSerializer
@@ -731,6 +742,9 @@ case object PathPropertyType extends PropertyType
 
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class SequencePropertyType(tpe: PropertyType) extends PropertyType
+
+@deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
+case class RegistryPropertyType(tpe: PropertyType) extends PropertyType
 
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class ClassPropertyType(name: String) extends PropertyType
