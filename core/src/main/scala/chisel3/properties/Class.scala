@@ -19,6 +19,7 @@ import chisel3.internal.firrtl.ir.{
   Port,
   PropAssign,
   PropertyAssert,
+  RegistryCreate,
   RegistryInsert
 }
 import chisel3.internal.firrtl.Converter
@@ -102,6 +103,9 @@ class Class extends BaseModule {
     * Most commands are unsupported in Class, so the internal addCommand API explicitly supports certain commands.
     */
   private[chisel3] def addCommand(c: PropertyAssert): Unit = addCommandImpl(c)
+
+  /** Add a RegistryCreate command to the Class. */
+  private[chisel3] def addCommand(c: RegistryCreate): Unit = addCommandImpl(c)
 
   /** Add a RegistryInsert command to the Class
     *

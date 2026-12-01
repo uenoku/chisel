@@ -285,10 +285,6 @@ case class PathPropertyLiteral(value: String) extends Expression with UseSeriali
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class SequencePropertyValue(tpe: Type, values: Seq[Expression]) extends Expression with UseSerializer
 
-/** Allocate a fresh, empty registry whose elements are of type `tpe`. */
-@deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
-case class RegistryCreate(tpe: PropertyType) extends Expression with UseSerializer
-
 /** Property primitive operations.
   */
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
@@ -384,6 +380,13 @@ case class DefInstanceChoice(info: Info, name: String, default: String, option: 
 
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class DefObject(info: Info, name: String, cls: String) extends Statement with IsDeclaration with UseSerializer
+
+/** Declare a fresh, empty registry. */
+@deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
+case class RegistryCreate(info: Info, name: String, tpe: RegistryPropertyType)
+    extends Statement
+    with IsDeclaration
+    with UseSerializer
 
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 object ReadUnderWrite extends Enumeration {

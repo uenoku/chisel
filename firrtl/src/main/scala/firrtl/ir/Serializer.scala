@@ -120,8 +120,6 @@ object Serializer {
       b ++= s"Bool(${value})"
     case PathPropertyLiteral(value) =>
       b ++= "path(\""; b ++= value; b ++= "\")"
-    case RegistryCreate(tpe) =>
-      b ++= "Registry<"; s(tpe); b ++= ">()"
     case SequencePropertyValue(tpe, values) =>
       b ++= "List<"; s(tpe); b ++= ">(";
       val lastIdx = values.size - 1
@@ -281,6 +279,8 @@ object Serializer {
       b ++= "propassert "; s(condition); b ++= ", "; s(StringPropertyLiteral(StringLit(message))); s(info)
     case PropertyAssertExpression(info, condition, message) =>
       b ++= "propassert "; s(condition); b ++= ", "; s(message); s(info)
+    case RegistryCreate(info, name, tpe) =>
+      b ++= "registry "; b ++= legalize(name); b ++= " : "; s(tpe); s(info)
     case RegistryInsert(info, registry, element) =>
       b ++= "registry_insert "; s(registry); b ++= ", "; s(element); s(info)
     case c: Conditionally => b ++= sIt(c).mkString

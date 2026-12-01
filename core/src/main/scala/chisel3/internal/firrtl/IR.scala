@@ -215,14 +215,6 @@ private[chisel3] object ir {
     def name: String = throwException("Internal Error! PropExpr has no name")
   }
 
-  /** Allocate a fresh, empty registry.
-    *
-    * Like [[PropExpr]], this is only expected to be the expression of a [[PropAssign]].
-    */
-  case class RegistryCreate(elementType: firrtlir.PropertyType) extends Arg {
-    def name: String = throwException("Internal Error! RegistryCreate has no name")
-  }
-
   /** Domain subfield access expression.
     *
     * Represents accessing a field of a domain port, returning a property value.
@@ -332,6 +324,9 @@ private[chisel3] object ir {
   case class DefInvalid(sourceInfo: SourceInfo, arg: Arg) extends Command
 
   case class DefWire(sourceInfo: SourceInfo, id: Data) extends Definition
+
+  /** Declare a fresh, empty registry as a named operation result. */
+  case class RegistryCreate(sourceInfo: SourceInfo, id: Property[_]) extends Definition
 
   case class DefReg(sourceInfo: SourceInfo, id: Data, clock: Arg) extends Definition
 

@@ -157,8 +157,6 @@ private[chisel3] object Serializer {
       b ++= "read("; serialize(probe, ctx, info); b += ')'
     case PropExpr(_, tpe, op, args) =>
       b ++= op.toString; b += '('; serializeArgs(args, ctx, info); b += ')'
-    case RegistryCreate(elementType) =>
-      b ++= "Registry<"; b ++= fir.Serializer.serialize(elementType); b ++= ">()"
     case DomainSubfield(_, domain, fieldName, _) =>
       serialize(domain, ctx, info); b += '.'; b ++= fieldName
     case e: PrimExpr[_] =>
@@ -227,6 +225,9 @@ private[chisel3] object Serializer {
         b ++= "]"
       }
       serialize(e.sourceInfo)
+    case e @ RegistryCreate(info, id) =>
+      b ++= "registry "; b ++= legalize(e.name); b ++= " : "; serializeType(id, info, typeAliases)
+      serialize(info)
     case e @ DefReg(info, id, clock) =>
       b ++= "reg "; b ++= legalize(e.name); b ++= " : "; serializeType(id, info, typeAliases);
       b ++= ", "; serialize(clock, ctx, info)

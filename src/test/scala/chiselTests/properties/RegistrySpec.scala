@@ -11,6 +11,8 @@ import circt.stage.ChiselStage
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
+import scala.annotation.nowarn
+
 class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
   behavior.of("Registry")
 
@@ -46,8 +48,7 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
         """|CHECK:      input items : Registry<Integer>
            |CHECK-NEXT: output result : Registry<Integer>
            |CHECK-NEXT: output registries : List<Registry<Integer>>
-           |CHECK:      wire local : Registry<Integer>
-           |CHECK-NEXT: propassign local, Registry<Integer>()
+           |CHECK:      registry local : Registry<Integer>
            |CHECK-NEXT: registry_insert items, Integer(1)
            |CHECK-NEXT: registry_insert local, Integer(2)
            |CHECK-NEXT: propassign result, local
@@ -57,22 +58,31 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
   }
 
   it should "work in a Class" in {
-    ChiselStage
-      .emitCHIRRTL(new RawModule {
-        Definition(new Class {
-          override def desiredName = "Inserter"
-          val items = IO(Input(Property[Registry[Int]]()))
-          val value = IO(Input(Property[Int]()))
-          items.insert(value)
-        })
+    def design = new RawModule {
+      Definition(new Class {
+        override def desiredName = "Inserter"
+        val items = IO(Input(Property[Registry[Int]]()))
+        val value = IO(Input(Property[Int]()))
+        val result = IO(Output(Property[Registry[Int]]()))
+        val local = Registry[Int]()
+        items.insert(value)
+        local.insert(value)
+        result := local
       })
-      .fileCheck() {
-        """|CHECK:      class Inserter :
-           |CHECK-NEXT:   input items : Registry<Integer>
-           |CHECK-NEXT:   input value : Integer
-           |CHECK:        registry_insert items, value
-           |""".stripMargin
-      }
+    }
+    def check(chirrtl: String): Unit = chirrtl.fileCheck() {
+      """|CHECK:      class Inserter :
+         |CHECK-NEXT:   input items : Registry<Integer>
+         |CHECK-NEXT:   input value : Integer
+         |CHECK-NEXT:   output result : Registry<Integer>
+         |CHECK:        registry local : Registry<Integer>
+         |CHECK-NEXT:   registry_insert items, value
+         |CHECK-NEXT:   registry_insert local, value
+         |CHECK-NEXT:   propassign result, local
+         |""".stripMargin
+    }
+    check(ChiselStage.emitCHIRRTL(design))
+    check(converted(design))
   }
 
   it should "work with ClassType and AnyClassType" in {
@@ -111,11 +121,67 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
         """|CHECK:      domain TaggedDomain :
            |CHECK-NEXT:   tags : Registry<String>
            |CHECK:      registry_insert in.tags, String("tag")
-           |CHECK-NEXT: wire [[REG:.+]] : Registry<String>
-           |CHECK-NEXT: propassign [[REG]], Registry<String>()
+           |CHECK-NEXT: registry [[REG:.+]] : Registry<String>
            |CHECK-NEXT: domain [[D:.+]] of TaggedDomain([[REG]])
            |""".stripMargin
       }
+  }
+
+  @nowarn("cat=deprecation")
+  private def converted(design: => RawModule): String = ChiselStage.convert(design).serialize
+
+  it should "allocate distinct registries and keep their references" in {
+    def design = new RawModule {
+      val result = IO(Output(Property[Seq[Registry[Int]]]()))
+      val first = Registry[Int]()
+      val second = Registry[Int]()
+      val nested = Registry[Seq[Registry[Int]]]()
+      nested.insert(Property(Seq(first, second)))
+      first.insert(Property(1))
+      result := Property(Seq(first, second, first))
+    }
+
+    def check(chirrtl: String): Unit = chirrtl.fileCheck() {
+      """|CHECK:      registry first : Registry<Integer>
+         |CHECK-NEXT: registry second : Registry<Integer>
+         |CHECK-NEXT: registry nested : Registry<List<Registry<Integer>>>
+         |CHECK-NEXT: registry_insert nested, List<Registry<Integer>>(first, second)
+         |CHECK-NEXT: registry_insert first, Integer(1)
+         |CHECK-NEXT: propassign result, List<Registry<Integer>>(first, second, first)
+         |""".stripMargin
+    }
+    check(ChiselStage.emitCHIRRTL(design))
+    check(converted(design))
+  }
+
+  it should "reject reassignment of a registry declaration" in {
+    assertError("Cannot reassign to read-only") {
+      new RawModule {
+        val first = Registry[Int]()
+        val second = Registry[Int]()
+        first := second
+      }
+    }
+    assertError("Cannot reassign to read-only") {
+      new RawModule {
+        Definition(new Class {
+          val first = Registry[Int]()
+          val second = Registry[Int]()
+          first := second
+        })
+      }
+    }
+  }
+
+  it should "reject a registry that escapes its block" in {
+    assertError("has escaped the scope of the block") {
+      new RawModule {
+        val result = IO(Output(Property[Registry[Int]]()))
+        var local: Property[Registry[Int]] = null
+        when(true.B) { local = Registry[Int]() }
+        result := local
+      }
+    }
   }
 
   it should "reject invalid uses" in {
@@ -131,15 +197,6 @@ class RegistrySpec extends AnyFlatSpec with Matchers with FileCheck {
         val foos = IO(Input(Property[Registry[fooType.Type]]()))
         val target = IO(Input(bar.getPropertyType))
         foos.insert(target)
-      }
-    }
-
-    assertError("Property expressions are currently only supported in RawModules (not yet supported in Classes)") {
-      new RawModule {
-        Definition(new Class {
-          val items = IO(Output(Property[Registry[Int]]()))
-          items := Registry[Int]()
-        })
       }
     }
 

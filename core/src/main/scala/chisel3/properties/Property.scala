@@ -678,19 +678,6 @@ private object PropertyExpressionHelpers {
     wire.asInstanceOf[Property[T]]
   }
 
-  // Helper function to allocate a Registry and bind it to a temporary Wire.
-  def registryCreate[T](
-    sourceInfo:  SourceInfo,
-    template:    Property[T],
-    elementType: fir.PropertyType
-  ): Property[T] = {
-    implicit val info = sourceInfo
-    val wire = createPropertyWire(template)(sourceInfo)
-    wire.autoSeed("_registry")
-    val mod = Builder.referenceUserContainer.asInstanceOf[RawModule]
-    mod.addCommand(ir.PropAssign(sourceInfo, wire.lref, ir.RegistryCreate(elementType)))
-    wire
-  }
 }
 
 /** Typeclass for Property arithmetic.
@@ -989,8 +976,21 @@ object Registry {
 
   /** Allocate a fresh, empty registry of elements of type `T`. */
   def apply[T]()(implicit tpe: PropertyType[Registry[T]], sourceInfo: SourceInfo): Property[tpe.Type] = {
-    val fir.RegistryPropertyType(elementType) = tpe.getPropertyType(): @unchecked
-    PropertyExpressionHelpers.registryCreate(sourceInfo, Property.makeWithValueOpt(tpe), elementType)
+    import chisel3.internal.binding.{ClassBinding, OpBinding}
+
+    val registry = Property.makeWithValueOpt(tpe)
+    registry.autoSeed("_registry")
+    Builder.referenceUserContainer match {
+      case rm: RawModule =>
+        registry.bind(OpBinding(rm, Builder.currentBlock))
+        rm.addCommand(ir.RegistryCreate(sourceInfo, registry))
+      case cls: Class =>
+        registry.bind(ClassBinding(cls))
+        cls.addCommand(ir.RegistryCreate(sourceInfo, registry))
+      case _ =>
+        Builder.exception("Registries can only be created in RawModules or Classes")
+    }
+    registry
   }
 
   private[properties] def insert[U](

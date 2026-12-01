@@ -279,7 +279,9 @@ class SerializerSpec extends AnyFlatSpec with Matchers {
     Serializer.serialize(RegistryPropertyType(SequencePropertyType(IntegerPropertyType))) should be(
       "Registry<List<Integer>>"
     )
-    Serializer.serialize(RegistryCreate(PathPropertyType)) should be("Registry<Path>()")
+    Serializer.serialize(RegistryCreate(NoInfo, "42_registry", RegistryPropertyType(PathPropertyType))) should be(
+      "registry `42_registry` : Registry<Path>"
+    )
     Serializer.serialize(RegistryInsert(NoInfo, Reference("registry"), IntegerPropertyLiteral(1))) should be(
       "registry_insert registry, Integer(1)"
     )
