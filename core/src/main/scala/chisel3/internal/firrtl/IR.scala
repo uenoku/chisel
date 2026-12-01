@@ -325,7 +325,7 @@ private[chisel3] object ir {
 
   case class DefWire(sourceInfo: SourceInfo, id: Data) extends Definition
 
-  case class RegistryCreate(sourceInfo: SourceInfo, id: Property[_]) extends Definition
+  case class DefRegistry(sourceInfo: SourceInfo, id: Property[_]) extends Definition
 
   case class DefReg(sourceInfo: SourceInfo, id: Data, clock: Arg) extends Definition
 

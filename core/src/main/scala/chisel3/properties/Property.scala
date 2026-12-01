@@ -952,10 +952,6 @@ object PropertyBooleanOps {
 
 /** Marker type for a registry of property values of type `T`.
   *
-  * A registry is an unordered, append-only collection shared by reference:
-  * every insertion is visible through every reference to it.  Its contents
-  * cannot be read in Chisel.
-  *
   * This type has no values and is only used as the type parameter of a
   * [[Property]]:
   * {{{
@@ -978,10 +974,10 @@ object Registry {
     Builder.referenceUserContainer match {
       case rm: RawModule =>
         registry.bind(OpBinding(rm, Builder.currentBlock))
-        rm.addCommand(ir.RegistryCreate(sourceInfo, registry))
+        rm.addCommand(ir.DefRegistry(sourceInfo, registry))
       case cls: Class =>
         registry.bind(ClassBinding(cls))
-        cls.addCommand(ir.RegistryCreate(sourceInfo, registry))
+        cls.addCommand(ir.DefRegistry(sourceInfo, registry))
       case _ =>
         Builder.exception("Registries can only be created in RawModules or Classes")
     }

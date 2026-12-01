@@ -225,7 +225,7 @@ private[chisel3] object Serializer {
         b ++= "]"
       }
       serialize(e.sourceInfo)
-    case e @ RegistryCreate(info, id) =>
+    case e @ DefRegistry(info, id) =>
       b ++= "registry "; b ++= legalize(e.name); b ++= " : "; serializeType(id, info, typeAliases)
       serialize(info)
     case e @ DefReg(info, id, clock) =>

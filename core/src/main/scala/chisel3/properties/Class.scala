@@ -15,11 +15,11 @@ import chisel3.internal.firrtl.ir.{
   Component,
   DefClass,
   DefObject,
+  DefRegistry,
   ModuleIO,
   Port,
   PropAssign,
   PropertyAssert,
-  RegistryCreate,
   RegistryInsert
 }
 import chisel3.internal.firrtl.Converter
@@ -104,7 +104,7 @@ class Class extends BaseModule {
     */
   private[chisel3] def addCommand(c: PropertyAssert): Unit = addCommandImpl(c)
 
-  private[chisel3] def addCommand(c: RegistryCreate): Unit = addCommandImpl(c)
+  private[chisel3] def addCommand(c: DefRegistry):    Unit = addCommandImpl(c)
   private[chisel3] def addCommand(c: RegistryInsert): Unit = addCommandImpl(c)
 
   /** Add a DefObject command to the Class
