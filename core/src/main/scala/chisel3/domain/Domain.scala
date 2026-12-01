@@ -9,6 +9,7 @@ import chisel3.properties.Property
 import chisel3.properties.PropertyType.{
   boolPropertyTypeInstance,
   intPropertyTypeInstance,
+  pathTypeInstance,
   stringPropertyTypeInstance,
   Aux
 }
@@ -55,6 +56,14 @@ object Field {
     private[domain] val propertyType: Aux[scala.Predef.String, scala.Predef.String, _] = stringPropertyTypeInstance
     private[domain] def expectedPropertyType: _root_.firrtl.ir.PropertyType = _root_.firrtl.ir.StringPropertyType
     private[domain] def typeName:             scala.Predef.String = "String"
+  }
+
+  /** A path to a hardware instance or member. */
+  object Path extends Type {
+    private[domain] type PropertyType = chisel3.properties.Path
+    private[domain] val propertyType: Aux[chisel3.properties.Path, chisel3.properties.Path, _] = pathTypeInstance
+    private[domain] def expectedPropertyType: _root_.firrtl.ir.PropertyType = _root_.firrtl.ir.PathPropertyType
+    private[domain] def typeName:             scala.Predef.String = "Path"
   }
 
   /** A list type containing values of `element`.
